@@ -2,7 +2,7 @@
 # MAX_EPOCHS 60 -> 120, BASE_LR 5e-6 -> 2e-5, STEPS [30, 50] -> [60, 100] (CHECKPOINT_PERIOD 120), batch 64 unchanged;
 # OUTPUT_DIR and WANDB.NAME changed. Stage 1 unchanged.
 # CLIP-ReID (paper recipe, same as vit_clipreid.yml) with a ViT-B/8 image encoder: OpenAI CLIP ViT-B/16 patch-interpolated
-# to 8x8 patches (resize_clip_patch.py), stride 8 -> 32x16 = 512 patch tokens at 256x128 (ViT-B/16: 16x8 = 128).
+# to 8x8 patches (tools/resize_clip_patch.py), stride 8 -> 32x16 = 512 patch tokens at 256x128 (ViT-B/16: 16x8 = 128).
 # Compare with the paper's ViT-B/16 CLIP-ReID on Market-1501.
 MODEL:
   PRETRAIN_CHOICE: 'imagenet'

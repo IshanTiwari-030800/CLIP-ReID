@@ -1,3 +1,21 @@
+# CLIP-ReID (merged codebase)
+
+One codebase for all CLIP-ReID work. Upstream README below.
+
+| Task | Command |
+|---|---|
+| CLIP-ReID (prompt stage + image-encoder stage) | `slurm/train.sh <config> OUTPUT_DIR <repo>/runs/<run> ...` |
+| + SIE | add `MODEL.SIE_CAMERA True` (VeRi also `MODEL.SIE_VIEW True`) and `MODEL.SIE_COE 1.0` |
+| Encoder distillation (B/16 -> B/8, B/12) | `slurm/distill_encoder.sh <config> --out <repo>/runs/encoder_distill/<run> ...` |
+| CLIP-ReID from distilled weights | `slurm/train.sh <config> MODEL.CLIP_WEIGHT <repo>/runs/encoder_distill/<run>/clip_ViT-B-8_distilled.pt ...` |
+
+- Submit with `sbatch`; the header of each launcher lists its options. `slurm/submitted/` holds the scripts of past runs.
+- Every distilled file is called `clip_ViT-B-8_distilled.pt`, also for B/12: the run name says which one it is.
+- Outputs go to `runs/` (not in git). `tools/`: patch-size conversion of CLIP weights, image-text alignment analysis.
+- The code before the merge is on the `snapshot/*` branches (`snapshot/nbdev` = the separate nbdev CLIP implementation).
+
+---
+
 ﻿## CLIP-ReID: Exploiting Vision-Language Model for Image Re-Identification without Concrete Text Labels [[pdf]](https://arxiv.org/pdf/2211.13977.pdf)
  [![PWC](https://img.shields.io/endpoint.svg?url=https://paperswithcode.com/badge/clip-reid-exploiting-vision-language-model/person-re-identification-on-msmt17)](https://paperswithcode.com/sota/person-re-identification-on-msmt17?p=clip-reid-exploiting-vision-language-model)
 

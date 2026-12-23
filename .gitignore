@@ -1,3 +1,6 @@
+wandb/
+*.pth
+*.pt
 /config/__pycache__
 /datasets/__pycache__
 /loss/__pycache__

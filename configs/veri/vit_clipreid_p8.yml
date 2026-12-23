@@ -1,5 +1,5 @@
 # CLIP-ReID on VeRi-776 (authors' recipe, vit_prom.yml) with a ViT-B/8 image encoder: OpenAI CLIP ViT-B/16 patch-interpolated
-# to 8x8 patches (resize_clip_patch.py), stride 8 -> 32x32 = 1024 patch tokens at 256x256 (ViT-B/16: 16x16 = 256).
+# to 8x8 patches (tools/resize_clip_patch.py), stride 8 -> 32x32 = 1024 patch tokens at 256x256 (ViT-B/16: 16x16 = 256).
 MODEL:
   PRETRAIN_CHOICE: 'imagenet'
   METRIC_LOSS_TYPE: 'triplet'

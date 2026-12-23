@@ -3,7 +3,7 @@
 # OUTPUT_DIR and WANDB.NAME changed. Stage 1 unchanged.
 # market CLIP-ReID, ViT-B/12 encoder initialised from the B/16->B/12 feature-distilled CLIP, no SIE (as vit_clipreid_p12_distill_sie.yml without SIE), authors' recipe otherwise.
 # CLIP-ReID (paper recipe, same as vit_clipreid.yml) with a ViT-B/12 image encoder: OpenAI CLIP ViT-B/16 patch-interpolated
-# to 12x12 patches (resize_clip_patch.py), stride 12 -> 21x10 = 210 patch tokens at 256x128 (ViT-B/16: 16x8 = 128).
+# to 12x12 patches (tools/resize_clip_patch.py), stride 12 -> 21x10 = 210 patch tokens at 256x128 (ViT-B/16: 16x8 = 128).
 # Compare with the paper's ViT-B/16 CLIP-ReID on Market-1501.
 MODEL:
   PRETRAIN_CHOICE: 'imagenet'
@@ -11,7 +11,7 @@ MODEL:
   IF_LABELSMOOTH: 'on'
   IF_WITH_CENTER: 'no'
   NAME: 'ViT-B-16'          # architecture family (768-d ViT-B); weights from CLIP_WEIGHT
-  CLIP_WEIGHT: '/mnt/data/ishant/CLIP-encoder-distill/runs/market_clip_b16_to_b12_e120/clip_ViT-B-8_distilled.pt'
+  CLIP_WEIGHT: '/mnt/data/ishant/CLIP-ReID/runs/encoder_distill/market_clip_b16_to_b12_e120/clip_ViT-B-8_distilled.pt'
   PATCH_SIZE: 12
   STRIDE_SIZE: [12, 12]
   ID_LOSS_WEIGHT : 0.25

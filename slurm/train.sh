@@ -7,7 +7,7 @@
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=96G
 # One CLIP-ReID training run (stage 1 + stage 2) on the job's GPUs (nn.DataParallel when > 1).
-#   sbatch --job-name=<n> [--gres=gpu:<N>] --output=<OUTPUT_DIR>/slurm_%j.log run_clipreid.sh configs/person/<cfg>.yml [KEY VALUE ...]
+#   sbatch --job-name=<n> [--gres=gpu:<N>] --output=<OUTPUT_DIR>/slurm_%j.log slurm/train.sh configs/person/<cfg>.yml [KEY VALUE ...]
 # If any assigned card has < MIN_FREE_GB free (processes outside Slurm), resubmits itself 15 min later instead of running.
 set -euo pipefail
 CONFIG="$1"; shift
@@ -16,7 +16,7 @@ module load python/3.11
 module load rocm/6.2.4
 source "/apps/software/anaconda3/etc/profile.d/conda.sh"
 conda activate TransReID
-cd /mnt/data/ishant/CLIP-ReID-master   # git worktree of master + stash@{0}; the main checkout is on the nbdev branch custom-clip
+cd /mnt/data/ishant/CLIP-ReID
 
 # gres.conf doesn't restrict visible cards: expose the physical GPUs whose indices equal the Slurm slots (as in TransReID/ishan_kd).
 GPU_UUIDS=(GPU-eb46644a8c5d4e1f GPU-d15214a684825ef4 GPU-671a6b2f23cd8ce6 GPU-6796b15664f9f25f
@@ -34,7 +34,7 @@ RES=(--gres=gpu:${#SLOTS[@]} --cpus-per-task="${SLURM_CPUS_PER_TASK:-16}" --mem=
 if (( ${#SLOTS[@]} > 1 )) && [[ " ${SLOTS[*]} " == *" 7 "* ]]; then
   echo "Slots ${SLOTS[*]} include slot 7, which breaks RCCL in multi-GPU jobs: resubmitting to start in 15 min, not running."
   OUTDIR=$(dirname "$(scontrol show job "$SLURM_JOB_ID" | grep -oP 'StdOut=\K\S+')")
-  sbatch --begin=now+15minutes --job-name="$SLURM_JOB_NAME" "${RES[@]}" --output="$OUTDIR/slurm_%j.log" run_clipreid.sh "$CONFIG" "$@"
+  sbatch --begin=now+15minutes --job-name="$SLURM_JOB_NAME" "${RES[@]}" --output="$OUTDIR/slurm_%j.log" slurm/train.sh "$CONFIG" "$@"
   exit 0
 fi
 
@@ -50,7 +50,7 @@ for s in "${SLOTS[@]}"; do
   if (( free_gb < MIN_FREE_GB )); then
     echo "GPU slot $s has ${free_gb} GB free (< ${MIN_FREE_GB} GB, -1 = unreadable): resubmitting to start in 15 min, not running."
     OUTDIR=$(dirname "$(scontrol show job "$SLURM_JOB_ID" | grep -oP 'StdOut=\K\S+')")
-    sbatch --begin=now+15minutes --job-name="$SLURM_JOB_NAME" "${RES[@]}" --output="$OUTDIR/slurm_%j.log" run_clipreid.sh "$CONFIG" "$@"
+    sbatch --begin=now+15minutes --job-name="$SLURM_JOB_NAME" "${RES[@]}" --output="$OUTDIR/slurm_%j.log" slurm/train.sh "$CONFIG" "$@"
     exit 0
   fi
   echo "GPU slot $s: ${free_gb} GB free"
@@ -65,7 +65,7 @@ if [[ "${CHAIN:-0}" == 1 ]]; then
   if grep -q "Total running time" "$TRAIN_LOG" 2>/dev/null; then echo "Run finished (train_log.txt): exiting."; exit 0; fi
   if [[ "$(cat "$FAILS_F" 2>/dev/null || echo 0)" -ge 3 ]]; then echo "Chain stopped: 3 crashes in a row ($FAILS_F)."; exit 0; fi
   NEXT=$(sbatch --parsable --dependency=afterany:"$SLURM_JOB_ID" --job-name="$SLURM_JOB_NAME" "${RES[@]}" --output="$OUTDIR/slurm_%j.log" \
-    run_clipreid.sh "$CONFIG" "$@")
+    slurm/train.sh "$CONFIG" "$@")
   echo "Continuation job $NEXT queued (afterany:$SLURM_JOB_ID)"
   done_before=$(grep -cE "Epoch [0-9]+ done|Iteration\[" "$TRAIN_LOG" 2>/dev/null || true)
   set +e

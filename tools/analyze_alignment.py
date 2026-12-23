@@ -20,10 +20,13 @@ For each checkpoint entry of a spec (JSON list), on the dataset of its config:
 
 Entry: {"name", "config", "opts": [...], "ckpt", "load": "full" | "prompts" ("prompts": only prompt_learner from
 ckpt, image encoder stays the CLIP init of the config), "id_acc": bool, "text_ref": [...], "feat_ref": str}
-    python analyze_alignment.py spec.json out.jsonl
+    python tools/analyze_alignment.py spec.json out.jsonl
 """
 import json
+import os
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # repo root
 
 import torch
 import torch.nn.functional as F

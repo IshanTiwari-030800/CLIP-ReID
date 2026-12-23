@@ -458,9 +458,13 @@ def resize_pos_embed(posemb, posemb_new, hight, width):
 
     if len(posemb_grid) == hight * width:   # already at the ReID grid (e.g. feature-distilled weights); the grid may be non-square
         return posemb
-    gs_old = int(math.sqrt(len(posemb_grid))) #14
-    print('Position embedding resize to height:{} width: {}'.format(hight, width))
-    posemb_grid = posemb_grid.reshape(1, gs_old, gs_old, -1).permute(0, 3, 1, 2) 
+    n_old = len(posemb_grid)
+    gs_h, gs_w = int(math.sqrt(n_old)), int(math.sqrt(n_old))   # square source grid (OpenAI CLIP 14x14, VeRi 32x32)
+    if gs_h * gs_w != n_old:   # non-square source grid (e.g. MSMT17 distilled B/8: 32x16 from 256x128): same aspect as the target
+        gs_w = int(round(math.sqrt(n_old * width / hight))); gs_h = n_old // gs_w
+        assert gs_h * gs_w == n_old, (n_old, hight, width)
+    print('Position embedding resize from {}x{} to height:{} width: {}'.format(gs_h, gs_w, hight, width))
+    posemb_grid = posemb_grid.reshape(1, gs_h, gs_w, -1).permute(0, 3, 1, 2)
     posemb_grid = F.interpolate(posemb_grid, size=(hight, width), mode='bilinear') 
     posemb_grid = posemb_grid.permute(0, 2, 3, 1).reshape(1, hight * width, -1)
     posemb = torch.cat([posemb_token, posemb_grid.squeeze()], dim=0)

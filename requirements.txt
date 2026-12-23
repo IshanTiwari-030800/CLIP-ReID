@@ -1,0 +1,32 @@
+# CLIP-ReID environment: Python 3.10, AMD GPUs (ROCm 6.2). Same pins as TransReID/requirements.txt plus the text tokenizer,
+# so one conda env (TransReID, activated by the launchers of both repos) can hold both.
+# Versions are those of the original env, as recorded by W&B in the CLIP-ReID runs.
+#   conda create -n TransReID python=3.10 && conda activate TransReID && pip install -r requirements.txt
+--extra-index-url https://download.pytorch.org/whl/rocm6.2
+
+# PyTorch (ROCm 6.2 builds, from the index above)
+torch==2.5.1+rocm6.2
+torchvision==0.20.1+rocm6.2
+pytorch-triton-rocm==3.1.0
+
+# Models, configs, data
+timm==1.0.30
+yacs==0.1.8
+PyYAML==6.0.3
+numpy==2.2.6
+pillow==12.3.0
+
+# CLIP text tokenizer
+ftfy==6.3.1
+regex==2026.9.29
+tqdm==4.70.1
+
+# Logging
+wandb==0.30.0
+
+# Dependencies of the above, pinned because newer releases can break them
+huggingface_hub==2.0.0
+safetensors==0.8.0
+protobuf==7.36.2
+pydantic==2.13.5
+setuptools==83.0.0

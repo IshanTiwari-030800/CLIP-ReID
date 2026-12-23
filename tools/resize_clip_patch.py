@@ -4,7 +4,7 @@ imagenet_vit12/8 weights in TransReID/rough.ipynb, resize_patch_ViT):
     channel is rescaled to keep its L2 norm, so the activations the pretrained transformer expects keep their magnitude;
   * everything else is copied unchanged. visual.positional_embedding stays on CLIP's 14x14 grid: CLIP-ReID's build_model
     resizes it to the ReID patch grid at load time, exactly as it does for ViT-B/16.
-    python resize_clip_patch.py --patch 12 --out /mnt/data/ishant/pretrained_weights/clip_ViT-B-12.pt
+    python tools/resize_clip_patch.py --patch 12 --out /mnt/data/ishant/pretrained_weights/clip_ViT-B-12.pt
 Use the result with MODEL.CLIP_WEIGHT <out> and MODEL.STRIDE_SIZE [P, P].
 """
 import argparse
