@@ -12,7 +12,9 @@ import os.path as osp
 from .bases import BaseImageDataset
 from collections import defaultdict
 import pickle
+
 class Market1501(BaseImageDataset):
+
     """
     Market1501
     Reference:
@@ -23,6 +25,7 @@ class Market1501(BaseImageDataset):
     # identities: 1501 (+1 for background)
     # images: 12936 (train) + 3368 (query) + 15913 (gallery)
     """
+    
     dataset_dir = 'Market-1501-v15.09.15'
 
     def __init__(self, root='', verbose=True, pid_begin = 0, **kwargs):

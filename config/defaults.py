@@ -25,6 +25,13 @@ _C.MODEL.NAME = 'resnet50'
 _C.MODEL.LAST_STRIDE = 1
 # Path to pretrained model of backbone
 _C.MODEL.PRETRAIN_PATH = ''
+# CLIP checkpoint to load instead of OpenAI's MODEL.NAME weights (e.g. a patch-interpolated ViT-B/12 from resize_clip_patch.py)
+_C.MODEL.CLIP_WEIGHT = ''
+# Patch (conv1 kernel) size of the CLIP image encoder; with STRIDE_SIZE it sets the token grid (16 for OpenAI's ViT-B/16)
+_C.MODEL.PATCH_SIZE = 16
+# Zero border of b px on every side of the (normalised) image before the image encoder, as TransReID's MODEL.PAD_BORDER
+# (e.g. 128x128 + b=4 -> 136x136: B/16 at stride 8 then has 16x16 tokens, exactly B/8's count at 128x128). 0 = off.
+_C.MODEL.PAD_BORDER = 0
 
 # Use ImageNet pretrained model to initialize backbone or use self trained model to initialize the whole model
 # Options: 'imagenet' , 'self' , 'finetune'
@@ -106,6 +113,9 @@ _C.DATALOADER.NUM_INSTANCE = 16
 # Solver
 _C.SOLVER = CN()
 _C.SOLVER.SEED = 1234
+# True: continue a run from OUTPUT_DIR/stage1_latest.pth or stage2_latest.pth (saved every epoch), appending to
+# train_log.txt and to the wandb run whose id is the basename of OUTPUT_DIR
+_C.SOLVER.RESUME = False
 _C.SOLVER.MARGIN = 0.3
 
 # stage1
@@ -235,3 +245,8 @@ _C.TEST.EVAL = False
 # ---------------------------------------------------------------------------- #
 # Path to checkpoint and saved log of trained model
 _C.OUTPUT_DIR = ""
+
+# wandb logging (off when PROJECT is empty)
+_C.WANDB = CN()
+_C.WANDB.PROJECT = ""
+_C.WANDB.NAME = ""

@@ -1,0 +1,97 @@
+# Longer + warmer stage 2 of vit_clipreid_p8_distill.yml (market_clipreid_vit_b8_distill), as the VeRi-Wild e120 runs (veri-wild-clip-reid/configs/*_e120_lr2e-5.yml): STAGE2
+# MAX_EPOCHS 60 -> 120, BASE_LR 5e-6 -> 2e-5, STEPS [30, 50] -> [60, 100] (CHECKPOINT_PERIOD 120), batch 64 unchanged;
+# OUTPUT_DIR and WANDB.NAME changed. Stage 1 unchanged.
+# market CLIP-ReID, ViT-B/8 encoder initialised from the B/16->B/8 feature-distilled CLIP, no SIE (as vit_clipreid_p8_distill_sie.yml without SIE), authors' recipe otherwise.
+# CLIP-ReID (paper recipe, same as vit_clipreid.yml) with a ViT-B/8 image encoder: OpenAI CLIP ViT-B/16 patch-interpolated
+# to 8x8 patches (resize_clip_patch.py), stride 8 -> 32x16 = 512 patch tokens at 256x128 (ViT-B/16: 16x8 = 128).
+# Compare with the paper's ViT-B/16 CLIP-ReID on Market-1501.
+MODEL:
+  PRETRAIN_CHOICE: 'imagenet'
+  METRIC_LOSS_TYPE: 'triplet'
+  IF_LABELSMOOTH: 'on'
+  IF_WITH_CENTER: 'no'
+  NAME: 'ViT-B-16'          # architecture family (768-d ViT-B); weights from CLIP_WEIGHT
+  CLIP_WEIGHT: '/mnt/data/ishant/CLIP-encoder-distill/runs/market_clip_b16_to_b8_e120/clip_ViT-B-8_distilled.pt'
+  PATCH_SIZE: 8
+  STRIDE_SIZE: [8, 8]
+  ID_LOSS_WEIGHT : 0.25
+  TRIPLET_LOSS_WEIGHT : 1.0
+  I2T_LOSS_WEIGHT : 1.0
+
+INPUT:
+  SIZE_TRAIN: [256, 128]
+  SIZE_TEST: [256, 128]
+  PROB: 0.5 # random horizontal flip
+  RE_PROB: 0.5 # random erasing
+  PADDING: 10
+  PIXEL_MEAN: [0.5, 0.5, 0.5]
+  PIXEL_STD: [0.5, 0.5, 0.5]
+
+DATALOADER:
+  SAMPLER: 'softmax_triplet'
+  NUM_INSTANCE: 4
+  NUM_WORKERS: 8
+
+SOLVER:
+  STAGE1:
+    IMS_PER_BATCH: 64
+    OPTIMIZER_NAME: "Adam"
+    BASE_LR: 0.00035
+    WARMUP_LR_INIT: 0.00001
+    LR_MIN: 1e-6
+    WARMUP_METHOD: 'linear'
+    WEIGHT_DECAY:  1e-4
+    WEIGHT_DECAY_BIAS: 1e-4
+    MAX_EPOCHS: 120
+    CHECKPOINT_PERIOD: 120
+    LOG_PERIOD: 50
+    WARMUP_EPOCHS: 5
+  
+  STAGE2:
+    IMS_PER_BATCH: 64
+    OPTIMIZER_NAME: "Adam"
+    BASE_LR: 0.00002
+    WARMUP_METHOD: 'linear'
+    WARMUP_ITERS: 10
+    WARMUP_FACTOR: 0.1
+    WEIGHT_DECAY:  0.0001
+    WEIGHT_DECAY_BIAS: 0.0001
+    LARGE_FC_LR: False
+    MAX_EPOCHS: 120
+    CHECKPOINT_PERIOD: 120
+    LOG_PERIOD: 50
+    EVAL_PERIOD: 60
+    BIAS_LR_FACTOR: 2
+    
+    STEPS: [60, 100]
+    GAMMA: 0.1
+  
+TEST:
+  EVAL: True
+  IMS_PER_BATCH: 64
+  RE_RANKING: False
+  WEIGHT: ''
+  NECK_FEAT: 'before'
+  FEAT_NORM: 'yes'
+
+DATASETS:
+  NAMES: ('market1501')
+  ROOT_DIR: ('/mnt/data/ishant/datasets/')   # market1501.py appends Market-1501-v15.09.15
+OUTPUT_DIR: '/mnt/data/ishant/CLIP-ReID/runs/market_clipreid_vit_b8_distill_e120_lr2e-5'
+WANDB:
+  PROJECT: 'CLIP-ReID'
+  NAME: 'market_clipreid_vit_b8_distill_e120_lr2e-5'
+
+#   NAMES: ('dukemtmc')
+#   ROOT_DIR: ('')
+# OUTPUT_DIR: ''
+
+#   NAMES: ('occ_duke')
+#   ROOT_DIR: ('')
+# OUTPUT_DIR: ''
+
+#   NAMES: ('msmt17')
+#   ROOT_DIR: ('')
+# OUTPUT_DIR: ''
+
+# CUDA_VISIBLE_DEVICES=3 python train_clipreid.py --config_file configs/person/vit_clipreid.yml

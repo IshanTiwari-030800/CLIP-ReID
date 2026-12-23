@@ -49,8 +49,12 @@ if __name__ == '__main__':
     if output_dir and not os.path.exists(output_dir):
         os.makedirs(output_dir)
 
-    logger = setup_logger("transreid", output_dir, if_train=True)
+    logger = setup_logger("transreid", output_dir, if_train=True, append=cfg.SOLVER.RESUME)
     logger.info("Saving model in the path :{}".format(cfg.OUTPUT_DIR))
+    if cfg.WANDB.PROJECT and args.local_rank == 0:
+        import wandb, yaml
+        wandb.init(project=cfg.WANDB.PROJECT, name=cfg.WANDB.NAME or os.path.basename(cfg.OUTPUT_DIR), config=yaml.safe_load(cfg.dump()),
+                   **({'id': os.path.basename(os.path.normpath(cfg.OUTPUT_DIR)), 'resume': 'allow'} if cfg.SOLVER.RESUME else {}))
     logger.info(args)
 
     if args.config_file != "":
@@ -73,14 +77,25 @@ if __name__ == '__main__':
     scheduler_1stage = create_scheduler(optimizer_1stage, num_epochs = cfg.SOLVER.STAGE1.MAX_EPOCHS, lr_min = cfg.SOLVER.STAGE1.LR_MIN, \
                         warmup_lr_init = cfg.SOLVER.STAGE1.WARMUP_LR_INIT, warmup_t = cfg.SOLVER.STAGE1.WARMUP_EPOCHS, noise_range = None)
 
-    do_train_stage1(
-        cfg,
-        model,
-        train_loader_stage1,
-        optimizer_1stage,
-        scheduler_1stage,
-        args.local_rank
-    )
+    # resume: once stage 1 has saved its final checkpoint (or stage 2 has started), skip stage 1
+    stage1_final = os.path.join(cfg.OUTPUT_DIR, cfg.MODEL.NAME + '_stage1_{}.pth'.format(cfg.SOLVER.STAGE1.MAX_EPOCHS))
+    stage2_latest = os.path.join(cfg.OUTPUT_DIR, 'stage2_latest.pth')
+    if cfg.SOLVER.RESUME and (os.path.exists(stage2_latest) or os.path.exists(stage1_final)):
+        if not os.path.exists(stage2_latest):
+            # saved from nn.DataParallel on >1 GPU: strip the 'module.' prefix
+            model.load_state_dict({k.replace('module.', '', 1) if k.startswith('module.') else k: v
+                                   for k, v in torch.load(stage1_final, map_location='cpu').items()})
+        logger.info('resume: stage 1 already finished ({}), skipping it'.format(
+            'stage2_latest.pth' if os.path.exists(stage2_latest) else os.path.basename(stage1_final)))
+    else:
+        do_train_stage1(
+            cfg,
+            model,
+            train_loader_stage1,
+            optimizer_1stage,
+            scheduler_1stage,
+            args.local_rank
+        )
 
     optimizer_2stage, optimizer_center_2stage = make_optimizer_2stage(cfg, model, center_criterion)
     scheduler_2stage = WarmupMultiStepLR(optimizer_2stage, cfg.SOLVER.STAGE2.STEPS, cfg.SOLVER.STAGE2.GAMMA, cfg.SOLVER.STAGE2.WARMUP_FACTOR,
@@ -98,3 +113,5 @@ if __name__ == '__main__':
         loss_func,
         num_query, args.local_rank
     )
+    if cfg.WANDB.PROJECT and args.local_rank == 0:
+        wandb.finish()

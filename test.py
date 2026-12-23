@@ -8,6 +8,7 @@ from utils.logger import setup_logger
 
 
 if __name__ == "__main__":
+    
     parser = argparse.ArgumentParser(description="ReID Baseline Training")
     parser.add_argument(
         "--config_file", default="configs/person/vit_base.yml", help="path to config file", type=str

@@ -456,6 +456,8 @@ def resize_pos_embed(posemb, posemb_new, hight, width):
     posemb_token, posemb_grid = posemb[:1], posemb[1:]
     ntok_new -= 1
 
+    if len(posemb_grid) == hight * width:   # already at the ReID grid (e.g. feature-distilled weights); the grid may be non-square
+        return posemb
     gs_old = int(math.sqrt(len(posemb_grid))) #14
     print('Position embedding resize to height:{} width: {}'.format(hight, width))
     posemb_grid = posemb_grid.reshape(1, gs_old, gs_old, -1).permute(0, 3, 1, 2) 

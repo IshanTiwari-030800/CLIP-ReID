@@ -8,6 +8,7 @@ import torch.distributed as dist
 import collections
 from torch.nn import functional as F
 from loss.supcontrast import SupConLoss
+import wandb
 
 def do_train_stage1(cfg,
              model,
@@ -15,6 +16,7 @@ def do_train_stage1(cfg,
              optimizer,
              scheduler,
              local_rank):
+
     checkpoint_period = cfg.SOLVER.STAGE1.CHECKPOINT_PERIOD
     device = "cuda"
     epochs = cfg.SOLVER.STAGE1.MAX_EPOCHS
@@ -23,6 +25,7 @@ def do_train_stage1(cfg,
     logger = logging.getLogger("transreid.train")
     logger.info('start training')
     _LOCAL_PROCESS_GROUP = None
+
     if device:
         model.to(local_rank)
         if torch.cuda.device_count() > 1:
@@ -32,39 +35,60 @@ def do_train_stage1(cfg,
     loss_meter = AverageMeter()
     scaler = amp.GradScaler()
     xent = SupConLoss(device)
+
+    start_epoch = 1
+    latest_path = os.path.join(cfg.OUTPUT_DIR, 'stage1_latest.pth')
+    if cfg.SOLVER.RESUME and os.path.exists(latest_path):
+        ck = torch.load(latest_path, map_location='cpu')
+        model.load_state_dict(ck['model'])
+        optimizer.load_state_dict(ck['optimizer'])
+        scaler.load_state_dict(ck['scaler'])
+        start_epoch = ck['epoch'] + 1
+        logger.info('resume: stage 1 from epoch {}'.format(ck['epoch']))
     
     # train
     import time
     from datetime import timedelta
+
     all_start_time = time.monotonic()
     logger.info("model: {}".format(model))
     image_features = []
     labels = []
+
     with torch.no_grad():
+
         for n_iter, (img, vid, target_cam, target_view) in enumerate(train_loader_stage1):
+
             img = img.to(device)
             target = vid.to(device)
+
             with amp.autocast(enabled=True):
                 image_feature = model(img, target, get_image = True)
                 for i, img_feat in zip(target, image_feature):
                     labels.append(i)
                     image_features.append(img_feat.cpu())
+
         labels_list = torch.stack(labels, dim=0).cuda() #N
         image_features_list = torch.stack(image_features, dim=0).cuda()
 
         batch = cfg.SOLVER.STAGE1.IMS_PER_BATCH
         num_image = labels_list.shape[0]
         i_ter = num_image // batch
+
     del labels, image_features
 
-    for epoch in range(1, epochs + 1):
+    for epoch in range(start_epoch, epochs + 1):
+
         loss_meter.reset()
         scheduler.step(epoch)
         model.train()
 
         iter_list = torch.randperm(num_image).to(device)
+
         for i in range(i_ter+1):
+
             optimizer.zero_grad()
+            
             if i != i_ter:
                 b_list = iter_list[i*batch:(i+1)* batch]
             else:
@@ -72,8 +96,10 @@ def do_train_stage1(cfg,
             
             target = labels_list[b_list]
             image_features = image_features_list[b_list]
+
             with amp.autocast(enabled=True):
                 text_features = model(label = target, get_text = True)
+
             loss_i2t = xent(image_features, text_features, target, target)
             loss_t2i = xent(text_features, image_features, target, target)
 
@@ -91,6 +117,13 @@ def do_train_stage1(cfg,
                 logger.info("Epoch[{}] Iteration[{}/{}] Loss: {:.3f}, Base Lr: {:.2e}"
                             .format(epoch, (i + 1), len(train_loader_stage1),
                                     loss_meter.avg, scheduler._get_lr(epoch)[0]))
+                if wandb.run is not None:
+                    wandb.log({'stage1/loss': loss_meter.avg, 'stage1/lr': scheduler._get_lr(epoch)[0], 'stage1/epoch': epoch})
+
+        if not cfg.MODEL.DIST_TRAIN or dist.get_rank() == 0:   # every epoch, for resuming (SOLVER.RESUME)
+            torch.save({'model': model.state_dict(), 'optimizer': optimizer.state_dict(), 'scaler': scaler.state_dict(),
+                        'epoch': epoch}, latest_path + '.tmp')
+            os.replace(latest_path + '.tmp', latest_path)
 
         if epoch % checkpoint_period == 0:
             if cfg.MODEL.DIST_TRAIN:

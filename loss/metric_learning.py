@@ -7,12 +7,16 @@ import math
 
 
 class ContrastiveLoss(nn.Module):
+
     def __init__(self, margin=0.3, **kwargs):
+
         super(ContrastiveLoss, self).__init__()
         self.margin = margin
 
     def forward(self, inputs, targets):
+
         n = inputs.size(0)
+        
         # Compute similarity matrix
         sim_mat = torch.matmul(inputs, inputs.t())
         targets = targets

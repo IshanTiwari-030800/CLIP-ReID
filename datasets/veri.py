@@ -22,8 +22,11 @@ class VeRi(BaseImageDataset):
     dataset_dir = 'VeRi'
 
     def __init__(self, root='', verbose=True, **kwargs):
+        
         super(VeRi, self).__init__()
         self.dataset_dir = osp.join(root, self.dataset_dir)
+        if not osp.isdir(self.dataset_dir) and osp.isdir(osp.join(root, 'image_train')):
+            self.dataset_dir = root   # ROOT_DIR is the VeRi-776 folder itself (e.g. .../VeRI-776/VeRI-776)
         self.train_dir = osp.join(self.dataset_dir, 'image_train')
         self.query_dir = osp.join(self.dataset_dir, 'image_query')
         self.gallery_dir = osp.join(self.dataset_dir, 'image_test')

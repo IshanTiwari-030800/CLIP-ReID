@@ -9,6 +9,7 @@ from torch.cuda import amp
 import torch.distributed as dist
 from torch.nn import functional as F
 from loss.supcontrast import SupConLoss
+import wandb
 
 def do_train_stage2(cfg,
              model,
@@ -20,6 +21,7 @@ def do_train_stage2(cfg,
              scheduler,
              loss_fn,
              num_query, local_rank):
+
     log_period = cfg.SOLVER.STAGE2.LOG_PERIOD
     checkpoint_period = cfg.SOLVER.STAGE2.CHECKPOINT_PERIOD
     eval_period = cfg.SOLVER.STAGE2.EVAL_PERIOD
@@ -46,6 +48,18 @@ def do_train_stage2(cfg,
     evaluator = R1_mAP_eval(num_query, max_rank=50, feat_norm=cfg.TEST.FEAT_NORM)
     scaler = amp.GradScaler()
     xent = SupConLoss(device)
+
+    start_epoch = 1
+    latest_path = os.path.join(cfg.OUTPUT_DIR, 'stage2_latest.pth')
+    if cfg.SOLVER.RESUME and os.path.exists(latest_path):   # before the text features below are computed
+        ck = torch.load(latest_path, map_location='cpu')
+        model.load_state_dict(ck['model'])
+        optimizer.load_state_dict(ck['optimizer'])
+        optimizer_center.load_state_dict(ck['optimizer_center'])
+        scheduler.load_state_dict(ck['scheduler'])
+        scaler.load_state_dict(ck['scaler'])
+        start_epoch = ck['epoch'] + 1
+        logger.info('resume: stage 2 from epoch {}'.format(ck['epoch']))
     
     # train
     import time
@@ -56,10 +70,14 @@ def do_train_stage2(cfg,
     batch = cfg.SOLVER.STAGE2.IMS_PER_BATCH
     i_ter = num_classes // batch
     left = num_classes-batch* (num_classes//batch)
+
     if left != 0 :
         i_ter = i_ter+1
+
     text_features = []
+
     with torch.no_grad():
+
         for i in range(i_ter):
             if i+1 != i_ter:
                 l_list = torch.arange(i*batch, (i+1)* batch)
@@ -67,23 +85,28 @@ def do_train_stage2(cfg,
                 l_list = torch.arange(i*batch, num_classes)
             with amp.autocast(enabled=True):
                 text_feature = model(label = l_list, get_text = True)
+
             text_features.append(text_feature.cpu())
+
         text_features = torch.cat(text_features, 0).cuda()
 
-    for epoch in range(1, epochs + 1):
+    for epoch in range(start_epoch, epochs + 1):
+
         start_time = time.time()
         loss_meter.reset()
         acc_meter.reset()
         evaluator.reset()
 
         scheduler.step()
-
         model.train()
+
         for n_iter, (img, vid, target_cam, target_view) in enumerate(train_loader_stage2):
+
             optimizer.zero_grad()
             optimizer_center.zero_grad()
             img = img.to(device)
             target = vid.to(device)
+
             if cfg.MODEL.SIE_CAMERA:
                 target_cam = target_cam.to(device)
             else: 
@@ -103,8 +126,10 @@ def do_train_stage2(cfg,
             scaler.update()
 
             if 'center' in cfg.MODEL.METRIC_LOSS_TYPE:
+
                 for param in center_criterion.parameters():
                     param.grad.data *= (1. / cfg.SOLVER.CENTER_LOSS_WEIGHT)
+
                 scaler.step(optimizer_center)
                 scaler.update()
 
@@ -112,20 +137,31 @@ def do_train_stage2(cfg,
 
             loss_meter.update(loss.item(), img.shape[0])
             acc_meter.update(acc, 1)
-
             torch.cuda.synchronize()
+
             if (n_iter + 1) % log_period == 0:
                 logger.info("Epoch[{}] Iteration[{}/{}] Loss: {:.3f}, Acc: {:.3f}, Base Lr: {:.2e}"
                             .format(epoch, (n_iter + 1), len(train_loader_stage2),
                                     loss_meter.avg, acc_meter.avg, scheduler.get_lr()[0]))
+                if wandb.run is not None:
+                    wandb.log({'stage2/loss': loss_meter.avg, 'stage2/acc': acc_meter.avg, 'stage2/lr': scheduler.get_lr()[0], 'stage2/epoch': epoch})
 
         end_time = time.time()
         time_per_batch = (end_time - start_time) / (n_iter + 1)
+        
         if cfg.MODEL.DIST_TRAIN:
             pass
         else:
             logger.info("Epoch {} done. Time per batch: {:.3f}[s] Speed: {:.1f}[samples/s]"
                     .format(epoch, time_per_batch, train_loader_stage2.batch_size / time_per_batch))
+            if wandb.run is not None:
+                wandb.log({'stage2/samples_per_s': train_loader_stage2.batch_size / time_per_batch, 'stage2/epoch': epoch})
+
+        if not cfg.MODEL.DIST_TRAIN or dist.get_rank() == 0:   # every epoch, for resuming (SOLVER.RESUME)
+            torch.save({'model': model.state_dict(), 'optimizer': optimizer.state_dict(),
+                        'optimizer_center': optimizer_center.state_dict(), 'scheduler': scheduler.state_dict(),
+                        'scaler': scaler.state_dict(), 'epoch': epoch}, latest_path + '.tmp')
+            os.replace(latest_path + '.tmp', latest_path)
 
         if epoch % checkpoint_period == 0:
             if cfg.MODEL.DIST_TRAIN:
@@ -158,6 +194,8 @@ def do_train_stage2(cfg,
                     logger.info("mAP: {:.1%}".format(mAP))
                     for r in [1, 5, 10]:
                         logger.info("CMC curve, Rank-{:<3}:{:.1%}".format(r, cmc[r - 1]))
+                    if wandb.run is not None:
+                        wandb.log({'eval/mAP': mAP, 'eval/rank1': cmc[0], 'eval/rank5': cmc[4], 'eval/rank10': cmc[9], 'stage2/epoch': epoch})
                     torch.cuda.empty_cache()
             else:
                 model.eval()
@@ -179,6 +217,8 @@ def do_train_stage2(cfg,
                 logger.info("mAP: {:.1%}".format(mAP))
                 for r in [1, 5, 10]:
                     logger.info("CMC curve, Rank-{:<3}:{:.1%}".format(r, cmc[r - 1]))
+                if wandb.run is not None:
+                    wandb.log({'eval/mAP': mAP, 'eval/rank1': cmc[0], 'eval/rank5': cmc[4], 'eval/rank10': cmc[9], 'stage2/epoch': epoch})
                 torch.cuda.empty_cache()
 
     all_end_time = time.monotonic()

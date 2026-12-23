@@ -79,10 +79,12 @@ class build_transformer(nn.Module):
         self.bottleneck_proj.bias.requires_grad_(False)
         self.bottleneck_proj.apply(weights_init_kaiming)
 
-        self.h_resolution = int((cfg.INPUT.SIZE_TRAIN[0]-16)//cfg.MODEL.STRIDE_SIZE[0] + 1)
-        self.w_resolution = int((cfg.INPUT.SIZE_TRAIN[1]-16)//cfg.MODEL.STRIDE_SIZE[1] + 1)
+        self.pad_border = cfg.MODEL.PAD_BORDER   # zero border added in forward(); the token grid is computed on the padded size
+        assert not self.pad_border or list(cfg.INPUT.SIZE_TEST) == list(cfg.INPUT.SIZE_TRAIN), 'MODEL.PAD_BORDER assumes SIZE_TEST == SIZE_TRAIN'
+        self.h_resolution = int((cfg.INPUT.SIZE_TRAIN[0]+2*self.pad_border-cfg.MODEL.PATCH_SIZE)//cfg.MODEL.STRIDE_SIZE[0] + 1)
+        self.w_resolution = int((cfg.INPUT.SIZE_TRAIN[1]+2*self.pad_border-cfg.MODEL.PATCH_SIZE)//cfg.MODEL.STRIDE_SIZE[1] + 1)
         self.vision_stride_size = cfg.MODEL.STRIDE_SIZE[0]
-        clip_model = load_clip_to_cpu(self.model_name, self.h_resolution, self.w_resolution, self.vision_stride_size)
+        clip_model = load_clip_to_cpu(self.model_name, self.h_resolution, self.w_resolution, self.vision_stride_size, cfg.MODEL.CLIP_WEIGHT)
         clip_model.to("cuda")
 
         self.image_encoder = clip_model.visual
@@ -109,6 +111,9 @@ class build_transformer(nn.Module):
             prompts = self.prompt_learner(label) 
             text_features = self.text_encoder(prompts, self.prompt_learner.tokenized_prompts)
             return text_features
+
+        if self.pad_border and x is not None:
+            x = nn.functional.pad(x, (self.pad_border,) * 4)
 
         if get_image == True:
             image_features_last, image_features, image_features_proj = self.image_encoder(x) 
@@ -172,9 +177,8 @@ def make_model(cfg, num_class, camera_num, view_num):
 
 
 from .clip import clip
-def load_clip_to_cpu(backbone_name, h_resolution, w_resolution, vision_stride_size):
-    url = clip._MODELS[backbone_name]
-    model_path = clip._download(url)
+def load_clip_to_cpu(backbone_name, h_resolution, w_resolution, vision_stride_size, weight=''):
+    model_path = weight or clip._download(clip._MODELS[backbone_name])   # weight: e.g. a patch-interpolated CLIP checkpoint
 
     try:
         # loading JIT archive
